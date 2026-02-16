@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>My Store</title>
+  <style>
+    body{font-family:Arial, sans-serif; margin:0; background:#f5f5f5;}
+    header{background:#111;color:#fff;padding:18px 16px; position:sticky; top:0;}
+    .wrap{max-width:980px;margin:18px auto;padding:0 14px;}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;}
+    .card{background:#fff;border-radius:14px;padding:14px;box-shadow:0 8px 22px rgba(0,0,0,.08);}
+    .pimg{width:100%;border-radius:12px;aspect-ratio:3/2;object-fit:cover;background:#eee;}
+    .btn{display:inline-block;padding:10px 12px;border-radius:12px;border:0;cursor:pointer}
+    .btn-primary{background:#0b63ce;color:#fff;}
+    .btn-light{background:#eee;}
+    .topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;}
+    .cartBtn{display:flex;align-items:center;gap:8px;background:#222;color:#fff;}
+    .badge{min-width:22px;height:22px;border-radius:999px;background:#0b63ce;display:inline-flex;align-items:center;justify-content:center;font-size:12px;padding:0 7px;}
+    /* cart drawer */
+    .drawerBackdrop{position:fixed;inset:0;background:rgba(0,0,0,.4);display:none;}
+    .drawer{position:fixed;top:0;right:0;height:100%;width:min(420px,92vw);background:#fff;transform:translateX(100%);transition:.2s; padding:14px; overflow:auto;}
+    .drawer.open{transform:translateX(0);}
+    .drawerBackdrop.open{display:block;}
+    .row{display:flex;justify-content:space-between;gap:10px;align-items:center;}
+    .item{border:1px solid #eee;border-radius:14px;padding:10px;margin:10px 0;}
+    .muted{color:#666;font-size:13px;}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap topbar">
+      <div>
+        <strong>My Store</strong><div class="muted">Add products to cart and pay by card</div>
+      </div>
+      <button class="btn cartBtn" id="openCartBtn">
+        Cart <span class="badge" id="cartCount">0</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="card">
+      <h2 style="margin:0 0 6px;">Products</h2>
+      <p class="muted" style="margin-top:0;">Select items — the cart will sum quantities automatically.</p>
+      <div class="grid" id="productGrid"></div>
+    </div>
+  </main>
+
+  <!-- Cart Drawer -->
+  <div class="drawerBackdrop" id="backdrop"></div>
+  <aside class="drawer" id="drawer">
+    <div class="row">
+      <h2 style="margin:0;">Your Cart</h2>
+      <button class="btn btn-light" id="closeCartBtn">Close</button>
+    </div>
+    <div id="cartItems"></div>
+
+    <div class="card">
+      <div class="row"><strong>Total</strong><strong id="cartTotal">$0.00</strong></div>
+      <p class="muted">You’ll be redirected to secure checkout.</p>
+      <button class="btn btn-primary" id="checkoutBtn">Pay by card</button>
+      <p class="muted" id="checkoutMsg"></p>
+    </div>
+  </aside>
+
+  <script>
+    const CART_KEY = "my_store_cart_v1";
+    let products = [];
+
+    function loadCart() {
+      try { return JSON.parse(localStorage.getItem(CART_KEY)) || {}; }
+      catch { return {}; }
+    }
+    function saveCart(cart) { localStorage.setItem(CART_KEY, JSON.stringify(cart)); }
+
+    function cartCount(cart) {
+      return Object.values(cart).reduce((a,b)=>a+b,0);
+    }
+
+    function money(cents, currency="aud") {
+      return new Intl.NumberFormat("en-AU", { style:"currency", currency: currency.toUpperCase() })
+        .format((cents||0)/100);
+    }
+
+    function renderBadge() {
+      const cart = loadCart();
+      document.getElementById("cartCount").textContent = cartCount(cart);
+    }
+
+    function addToCart(id) {
+      const cart = loadCart();
+      cart[id] = (cart[id] || 0) + 1;
+      saveCart(cart);
+      renderBadge();
+    }
+
+    function changeQty(id, delta) {
+      const cart = loadCart();
+      const next = (cart[id] || 0) + delta;
+      if (next <= 0) delete cart[id];
+      else cart[id] = next;
+      saveCart(cart);
+      renderBadge();
+      renderCart();
+    }
+
+    function renderProducts() {
+      const grid = document.getElementById("productGrid");
+      grid.innerHTML = "";
+      products.forEach(p => {
+        const el = document.createElement("div");
+        el.className = "card";
+        el.innerHTML = `
+          <img class="pimg" src="${p.image}" alt="${p.name}">
+          <h3 style="margin:10px 0 6px;">${p.name}</h3>
+          <div class="row">
+            <strong>${money(p.price_cents, p.currency)}</strong>
+            <button class="btn btn-primary">Add</button>
+          </div>
+        `;
+        el.querySelector("button").addEventListener("click", () => addToCart(p.id));
+        grid.appendChild(el);
+      });
+    }
+
+    function renderCart() {
+      const cart = loadCart();
+      const box = document.getElementById("cartItems");
+      box.innerHTML = "";
+
+      let total = 0;
+      const items = Object.entries(cart);
+
+      if (items.length === 0) {
+        box.innerHTML = `<p class="muted">Your cart is empty.</p>`;
+        document.getElementById("cartTotal").textContent = money(0);
+        return;
+      }
+
+      items.forEach(([id, qty]) => {
+        const p = products.find(x => x.id === id);
+        if (!p) return;
+        total += p.price_cents * qty;
+
+        const item = document.createElement("div");
+        item.className = "item";
+        item.innerHTML = `
+          <div class="row">
+            <div>
+              <strong>${p.name}</strong>
+              <div class="muted">${money(p.price_cents, p.currency)} each</div>
+            </div>
+            <div class="row">
+              <button class="btn btn-light" aria-label="decrease">-</button>
+              <strong>${qty}</strong>
+              <button class="btn btn-light" aria-label="increase">+</button>
+            </div>
+          </div>
+        `;
+        const [minus, plus] = item.querySelectorAll("button");
+        minus.addEventListener("click", () => changeQty(id, -1));
+        plus.addEventListener("click", () => changeQty(id, +1));
+        box.appendChild(item);
+      });
+
+      document.getElementById("cartTotal").textContent = money(total, "aud");
+    }
+
+    async function checkout() {
+      const msg = document.getElementById("checkoutMsg");
+      msg.textContent = "";
+
+      const cart = loadCart();
+      const lineItems = Object.entries(cart).map(([id, qty]) => ({ id, qty }));
+
+      if (!lineItems.length) {
+        msg.textContent = "Cart is empty.";
+        return;
+      }
+
+      try {
+        document.getElementById("checkoutBtn").disabled = true;
+        msg.textContent = "Creating checkout…";
+
+        const res = await fetch("/api/create-checkout-session", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ items: lineItems })
+        });
+
+        const data = await res.json();
+        if (!res.ok) throw new Error(data?.error || "Checkout failed");
+
+        // Redirect to Stripe hosted checkout
+        window.location.href = data.url;
+      } catch (e) {
+        msg.textContent = e.message;
+      } finally {
+        document.getElementById("checkoutBtn").disabled = false;
+      }
+    }
+
+    function openCart() {
+      document.getElementById("backdrop").classList.add("open");
+      document.getElementById("drawer").classList.add("open");
+      renderCart();
+    }
+    function closeCart() {
+      document.getElementById("backdrop").classList.remove("open");
+      document.getElementById("drawer").classList.remove("open");
+    }
+
+    async function init() {
+      const res = await fetch("/products.json");
+      products = await res.json();
+      renderProducts();
+      renderBadge();
+    }
+
+    document.getElementById("openCartBtn").addEventListener("click", openCart);
+    document.getElementById("closeCartBtn").addEventListener("click", closeCart);
+    document.getElementById("backdrop").addEventListener("click", closeCart);
+    document.getElementById("checkoutBtn").addEventListener("click", checkout);
+
+    init();
+  </script>
+</body>
+</html>

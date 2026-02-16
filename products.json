@@ -1,0 +1,16 @@
+[
+  {
+    "id": "prod_01",
+    "name": "Product 1",
+    "price_cents": 12,
+    "currency": "aud",
+    "image": "https://placehold.co/600x400?text=Product+1"
+  },
+  {
+    "id": "prod_02",
+    "name": "Product 2",
+    "price_cents": 1800,
+    "currency": "aud",
+    "image": "https://placehold.co/600x400?text=Product+2"
+  }
+]
